@@ -34,7 +34,6 @@ suppressPackageStartupMessages({
   library(BiocParallel)
   library(ggplot2)
   library(moments)
-  library(diptest)
   library(ggridges)
   library(umap)
 
@@ -342,121 +341,6 @@ ggsave(
   p_bic,
   width = 8,
   height = 6,
-  bg = "white"
-)
-
-# ============================================================================
-# Dip Test Quality Control
-# ============================================================================
-
-log_message("Running dip test quality control.")
-
-dip_results <- bplapply(
-
-  seq_len(nrow(gsva_scores)),
-
-  function(i) {
-
-    pathway_name <- rownames(gsva_scores)[i]
-
-    y <- as.numeric(gsva_scores[i, ])
-
-    y <- y[is.finite(y)]
-
-    if (length(unique(y)) < 4) {
-
-      return(
-        tibble(
-          Pathway = pathway_name,
-          Dip_p = NA
-        )
-      )
-
-    }
-
-    dip_res <- tryCatch(
-
-      dip.test(y),
-
-      error = function(e) NULL
-
-    )
-
-    if (is.null(dip_res)) {
-
-      return(
-        tibble(
-          Pathway = pathway_name,
-          Dip_p = NA
-        )
-      )
-
-    }
-
-    tibble(
-      Pathway = pathway_name,
-      Dip_p = dip_res$p.value
-    )
-
-  },
-
-  BPPARAM = param
-
-)
-
-dip_df <- bind_rows(dip_results) %>%
-
-  mutate(
-    FDR = p.adjust(
-      Dip_p,
-      method = "BH"
-    ),
-    Significant = FDR < 0.05
-  )
-
-write.csv(
-  dip_df,
-  file.path(output_dir, "dip_test_results.csv"),
-  row.names = FALSE
-)
-
-bic_dip_df <- left_join(
-  gmm_df,
-  dip_df,
-  by = "Pathway"
-)
-
-p_dip <- ggplot(
-  bic_dip_df,
-  aes(
-    x = Delta_BIC,
-    y = -log10(FDR),
-    color = Significant
-  )
-) +
-
-  geom_point(alpha = 0.7) +
-
-  scale_color_manual(
-    values = c(
-      "TRUE" = "#D62728",
-      "FALSE" = "grey70"
-    )
-  ) +
-
-  theme_bw() +
-
-  labs(
-    title = "ΔBIC vs Dip Test Significance",
-    x = expression(Delta*"BIC"),
-    y = expression(-log[10]*"(FDR)")
-  )
-
-ggsave(
-  file.path(output_dir, "dip_vs_bic.svg"),
-  p_dip,
-  width = 7,
-  height = 5,
   bg = "white"
 )
 
